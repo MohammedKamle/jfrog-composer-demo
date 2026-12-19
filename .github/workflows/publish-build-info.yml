@@ -1,0 +1,55 @@
+# Publishes this PHP service to JFrog as build "payments-service" with build info,
+# then asks Xray to scan it (SBOM, vulnerabilities, licenses).
+#
+# One-time setup in the GitHub repo (Settings > Secrets and variables > Actions):
+#   Variables tab:  JF_URL            = https://yourcompany.jfrog.io   (not secret)
+#   Secrets tab:    JF_ACCESS_TOKEN   = <access token with deploy + Xray rights>
+#
+# Run it: Actions tab > "Publish PHP build info to JFrog" > Run workflow.
+
+name: Publish PHP build info to JFrog
+
+on:
+  workflow_dispatch:
+    inputs:
+      scan_fail:
+        description: "Fail the run if Xray finds violations"
+        type: boolean
+        default: false
+  push:
+    branches:
+      - "claude/**"
+    paths:
+      - "composer.json"
+      - "composer.lock"
+      - "index.php"
+      - "src/**"
+      - "scripts/publish-build-info.sh"
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    name: Build, publish and scan
+    runs-on: ubuntu-latest
+    env:
+      JF_URL: ${{ vars.JF_URL }}
+      JF_ACCESS_TOKEN: ${{ secrets.JF_ACCESS_TOKEN }}
+      SCAN_FAIL: ${{ inputs.scan_fail == true && 'true' || 'false' }}
+      BUILD_NUMBER: ${{ github.run_number }}
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@v4
+
+      - name: Set up PHP and Composer
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          tools: composer:v2
+
+      - name: Install the JFrog CLI
+        uses: jfrog/setup-jfrog-cli@v4
+
+      - name: Publish build info and scan with Xray
+        run: ./scripts/publish-build-info.sh
